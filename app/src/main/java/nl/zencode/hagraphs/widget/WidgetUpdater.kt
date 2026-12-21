@@ -1,0 +1,135 @@
+package nl.zencode.hagraphs.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import android.util.SizeF
+import android.view.View
+import android.widget.RemoteViews
+import java.util.Date
+import kotlin.math.min
+import kotlin.math.sqrt
+import nl.zencode.hagraphs.R
+import nl.zencode.hagraphs.chart.ChartPalette
+import nl.zencode.hagraphs.chart.ChartRenderer
+import nl.zencode.hagraphs.data.GraphData
+import nl.zencode.hagraphs.data.Store
+import nl.zencode.hagraphs.ui.WidgetConfigActivity
+
+/** Draws widgets from what is stored on the device. */
+object WidgetUpdater {
+
+    fun widgetIds(context: Context): IntArray = AppWidgetManager.getInstance(context)
+        .getAppWidgetIds(ComponentName(context, GraphWidgetProvider::class.java))
+
+    fun update(context: Context, id: Int) {
+        val store = Store(context)
+        val config = store.config(id)
+        val graph = store.graph(id)
+        val failure = store.failure(id)
+        val views = RemoteViews(context.packageName, R.layout.widget_graph)
+
+        views.setOnClickPendingIntent(android.R.id.background, configureIntent(context, id))
+        views.setOnClickPendingIntent(R.id.refresh, refreshIntent(context, id))
+        views.setViewVisibility(R.id.refresh, if (config == null) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.title, config?.displayTitle ?: context.getString(R.string.widget_label))
+        views.setTextViewText(R.id.status, graph?.let { status(context, it, failure != null) }.orEmpty())
+
+        val message = when {
+            config == null -> context.getString(R.string.tap_to_set_up)
+            graph != null -> null
+            failure != null -> failure
+            else -> context.getString(R.string.loading)
+        }
+        views.setTextViewText(R.id.message, message.orEmpty())
+        views.setViewVisibility(R.id.message, if (message == null) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.graph, if (message == null) View.VISIBLE else View.GONE)
+        if (config != null && graph != null) {
+            setGraph(context, id, views, graph)
+            views.setContentDescription(
+                R.id.graph,
+                context.getString(R.string.graph_description, config.entities.joinToString { it.name }),
+            )
+        }
+        AppWidgetManager.getInstance(context).updateAppWidget(id, views)
+    }
+
+    fun showRefreshing(context: Context, id: Int) {
+        val views = RemoteViews(context.packageName, R.layout.widget_graph)
+        views.setTextViewText(R.id.status, context.getString(R.string.refreshing))
+        AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
+    }
+
+    private fun status(context: Context, graph: GraphData, failed: Boolean): String {
+        val date = Date(graph.to)
+        val time = DateFormat.getTimeFormat(context).format(date)
+        if (!failed) return time
+        val since = if (DateUtils.isToday(graph.to)) time else DateFormat.getDateFormat(context).format(date)
+        return context.getString(R.string.stale, since)
+    }
+
+    private fun setGraph(context: Context, id: Int, views: RemoteViews, graph: GraphData) {
+        val metrics = context.resources.displayMetrics
+        val size = chartSizeDp(context, id)
+        // The system refuses widgets whose bitmaps together exceed 1.5 screens.
+        val budget = metrics.widthPixels.toFloat() * metrics.heightPixels * 0.6f
+        val pixels = size.width * size.height * metrics.density * metrics.density
+        val density = metrics.density * min(1f, sqrt(budget / pixels))
+
+        fun render(palette: ChartPalette): Bitmap = ChartRenderer(context, palette, density)
+            .render(graph, (size.width * density).toInt(), (size.height * density).toInt())
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            // The launcher switches between these when dark mode is toggled.
+            views.setIcon(
+                R.id.graph, "setImageIcon",
+                Icon.createWithBitmap(render(ChartPalette.LIGHT)),
+                Icon.createWithBitmap(render(ChartPalette.DARK)),
+            )
+        } else {
+            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            val dark = night == Configuration.UI_MODE_NIGHT_YES
+            views.setImageViewBitmap(R.id.graph, render(if (dark) ChartPalette.DARK else ChartPalette.LIGHT))
+        }
+    }
+
+    /** The space left for the chart; see widget_graph.xml for the header and paddings. */
+    private fun chartSizeDp(context: Context, id: Int): SizeF {
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
+        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val width = options.getInt(
+            if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+        ).takeIf { it > 0 } ?: 250
+        val height = options.getInt(
+            if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
+        ).takeIf { it > 0 } ?: 110
+        return SizeF((width - 24).coerceAtLeast(60).toFloat(), (height - 48).coerceAtLeast(30).toFloat())
+    }
+
+    /** A task of its own, so that leaving the settings returns to the home screen. */
+    private fun configureIntent(context: Context, id: Int): PendingIntent = PendingIntent.getActivity(
+        context, id,
+        WidgetConfigActivity.intent(context, id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        FLAGS,
+    )
+
+    private fun refreshIntent(context: Context, id: Int): PendingIntent = PendingIntent.getBroadcast(
+        context, id,
+        Intent(context, GraphWidgetProvider::class.java)
+            .setAction(GraphWidgetProvider.ACTION_REFRESH)
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+        FLAGS,
+    )
+
+    private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+}

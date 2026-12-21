@@ -1,0 +1,74 @@
+package nl.zencode.hagraphs
+
+import java.time.Instant
+import java.time.ZoneId
+import nl.zencode.hagraphs.chart.timeTicks
+import nl.zencode.hagraphs.chart.valueAxis
+import nl.zencode.hagraphs.data.Downsampler
+import nl.zencode.hagraphs.data.HaClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChartLogicTest {
+    @Test
+    fun valueAxisFitsTheDataWithRoundTicks() {
+        val axis = valueAxis(18.3, 21.9, 5)
+        assertEquals(listOf(19.0, 20.0, 21.0, 22.0), axis.ticks)
+        assertEquals(0, axis.decimals)
+    }
+
+    @Test(timeout = 5_000)
+    fun valueAxisAlwaysCoversTheDataAndHasTicks() {
+        val ranges = listOf(0.0 to 0.0, 5.0 to 5.0, -5.0 to -5.0, -3.2 to 0.1, 1e9 to 1e9 + 50, 0.0 to 1e-4) +
+            (1..300).map { 0.37 * it to 0.37 * it + 1.13 * (it % 17 + 1) }
+        for ((lo, hi) in ranges) {
+            for (n in 1..6) {
+                val axis = valueAxis(lo, hi, n)
+                assertTrue("$axis", axis.low < lo && axis.high > hi)
+                assertTrue("$axis", axis.ticks.size in 1..maxOf(n, 3))
+                assertTrue("$axis", axis.ticks.all { it in axis.low..axis.high })
+            }
+        }
+    }
+
+    @Test
+    fun timeTicksStayOnRoundHoursAcrossDaylightSaving() {
+        val from = Instant.parse("2026-03-28T12:00:00Z").toEpochMilli()
+        val ticks = timeTicks(from, from + 24 * 3_600_000, 4, ZoneId.of("Europe/Amsterdam"))
+        assertEquals(listOf(18, 0, 6, 12), ticks.map { it.hour })
+    }
+
+    @Test
+    fun downsamplingKeepsPeaksAndTheLastValue() {
+        val sampler = Downsampler(0, 1_000_000, 100)
+        for (t in 0L..1_000_000L) sampler.add(t, if (t == 543_210L) 99.0 else (t % 7).toDouble())
+        val points = sampler.finish()
+        assertTrue(points.size <= 404)
+        assertEquals(543_210L, points.maxBy { it.value }.time)
+        assertEquals(1_000_000L, points.last().time)
+        assertEquals(points.sortedBy { it.time }, points)
+    }
+
+    @Test
+    fun downsamplingKeepsGaps() {
+        val sampler = Downsampler(0, 100, 10)
+        sampler.add(-50, 1.0)
+        sampler.add(20, Double.NaN)
+        sampler.add(21, Double.NaN)
+        sampler.add(60, 2.0)
+        val points = sampler.finish()
+        assertEquals(listOf(0L, 20L, 60L), points.map { it.time })
+        assertTrue(points[1].value.isNaN())
+    }
+
+    @Test
+    fun urlsAreNormalized() {
+        assertEquals("http://ha.local:8123", HaClient.normalizeUrl(" http://ha.local:8123/lovelace/0 "))
+        assertEquals("https://ha.example.com", HaClient.normalizeUrl("https://ha.example.com/"))
+        assertNull(HaClient.normalizeUrl("ha.local:8123"))
+        assertNull(HaClient.normalizeUrl("192.168.1.2:8123"))
+        assertNull(HaClient.normalizeUrl(""))
+    }
+}
