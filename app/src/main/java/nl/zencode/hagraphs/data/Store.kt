@@ -44,6 +44,7 @@ class Store(context: Context) {
             json.getString("title"),
             List(entities.length()) { entities.getJSONObject(it).toEntity() },
             json.getInt("hours"),
+            json.optInt("refreshMinutes", WidgetConfig.REFRESH_OPTIONS.first()),
         )
     }
 
@@ -51,6 +52,7 @@ class Store(context: Context) {
         val json = JSONObject()
             .put("title", config.title)
             .put("hours", config.hours)
+            .put("refreshMinutes", config.refreshMinutes)
             .put("entities", JSONArray(config.entities.map { it.toJson() }))
         prefs.edit { putString("widget_$widgetId", json.toString()) }
         graphFile(widgetId).delete() // It belongs to the previous settings.

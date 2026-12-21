@@ -115,7 +115,9 @@ private fun Widgets(widgets: List<Pair<Int, WidgetConfig?>>) {
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text(config?.displayTitle ?: "Not set up yet", style = MaterialTheme.typography.titleMedium)
-                if (config != null) Text("Last ${rangeLabel(config.hours)}")
+                if (config != null) {
+                    Text("Last ${rangeLabel(config.hours)}, refreshed every ${intervalLabel(config.refreshMinutes)}")
+                }
             }
         }
     }

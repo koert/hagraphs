@@ -12,7 +12,7 @@ An Android app that shows the history of your [Home Assistant](https://www.home-
 - Up to 4 numeric entities per widget, over the last 1, 6 or 24 hours, or 3 or 7 days
 - Entities with different units get separate panels on a shared time axis
 - Live preview while you set up a widget
-- Updates about every 15 minutes, or right away with the refresh button
+- Updates automatically, at an interval you choose per widget (15 minutes to 6 hours), or right away with the refresh button
 - Keeps showing the last graph when Home Assistant can't be reached
 - Resizable, and follows dark mode
 

@@ -52,7 +52,7 @@ class DeviceTest {
         val store = Store(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = -42
         val entity = Entity("sensor.a", "A", "W")
-        val config = WidgetConfig("Title", listOf(entity), 24)
+        val config = WidgetConfig("Title", listOf(entity), 24, 60)
         val graph = GraphData(1, 9, listOf(Series(entity, listOf(Point(1, 1.0), Point(2, Double.NaN), Point(3, 2.5)))))
         store.saveConfig(id, config)
         store.saveGraph(id, graph)

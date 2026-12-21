@@ -3,7 +3,12 @@ package nl.zencode.hagraphs.data
 /** A Home Assistant entity that can be graphed. */
 data class Entity(val id: String, val name: String, val unit: String, val state: String = "")
 
-data class WidgetConfig(val title: String, val entities: List<Entity>, val hours: Int) {
+data class WidgetConfig(
+    val title: String,
+    val entities: List<Entity>,
+    val hours: Int,
+    val refreshMinutes: Int = REFRESH_OPTIONS.first(),
+) {
     val displayTitle: String
         get() = title.ifBlank { entities.joinToString { it.name } }
 
@@ -11,6 +16,9 @@ data class WidgetConfig(val title: String, val entities: List<Entity>, val hours
         /** Four colours stay distinguishable at widget size. */
         const val MAX_ENTITIES = 4
         val RANGES = listOf(1, 6, 24, 72, 168)
+
+        /** In minutes. Starts at 15 because Android does not allow periodic work more often. */
+        val REFRESH_OPTIONS = listOf(15, 30, 60, 180, 360)
     }
 }
 

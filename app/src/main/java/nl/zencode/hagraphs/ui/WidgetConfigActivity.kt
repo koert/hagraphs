@@ -117,6 +117,7 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
         private set
     var title by mutableStateOf("")
     var hours by mutableStateOf(24)
+    var refreshMinutes by mutableStateOf(WidgetConfig.REFRESH_OPTIONS.first())
     var selected by mutableStateOf(emptyList<Entity>())
         private set
 
@@ -126,6 +127,7 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
         store.config(widgetId)?.let {
             title = it.title
             hours = it.hours
+            refreshMinutes = it.refreshMinutes
             selected = it.entities
         }
         load()
@@ -161,9 +163,10 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun save(widgetId: Int) {
-        store.saveConfig(widgetId, WidgetConfig(title.trim(), selected.map { it.copy(state = "") }, hours))
+        val entities = selected.map { it.copy(state = "") }
+        store.saveConfig(widgetId, WidgetConfig(title.trim(), entities, hours, refreshMinutes))
         WidgetUpdater.update(getApplication(), widgetId)
-        RefreshWorker.schedule(getApplication())
+        RefreshWorker.reschedule(getApplication(), widgetId)
         RefreshWorker.refreshNow(getApplication(), widgetId)
     }
 }
@@ -211,17 +214,9 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Preview(model)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (hours in WidgetConfig.RANGES) {
-                        FilterChip(
-                            selected = model.hours == hours,
-                            onClick = { model.hours = hours },
-                            label = { Text(rangeLabel(hours)) },
-                        )
-                    }
+                Choice("Show the last", WidgetConfig.RANGES, model.hours, ::rangeLabel) { model.hours = it }
+                Choice("Refresh every", WidgetConfig.REFRESH_OPTIONS, model.refreshMinutes, ::intervalLabel) {
+                    model.refreshMinutes = it
                 }
                 OutlinedTextField(
                     value = model.title,
@@ -258,6 +253,25 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
                     entities == null -> CircularProgressIndicator()
                     shown.isEmpty() -> Text("No numeric entities found")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choice(title: String, options: List<Int>, selected: Int, label: (Int) -> String, onSelect: (Int) -> Unit) {
+    Column {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (option in options) {
+                FilterChip(
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    label = { Text(label(option)) },
+                )
             }
         }
     }

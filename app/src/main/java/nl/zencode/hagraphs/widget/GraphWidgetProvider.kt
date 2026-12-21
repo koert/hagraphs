@@ -26,8 +26,11 @@ class GraphWidgetProvider : AppWidgetProvider() {
      * this broadcast when it runs one-time work, which would then loop forever.
      */
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        RefreshWorker.schedule(context)
-        ids.forEach { WidgetUpdater.update(context, it) }
+        RefreshWorker.cancelShared(context)
+        ids.forEach {
+            RefreshWorker.schedule(context, it)
+            WidgetUpdater.update(context, it)
+        }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
@@ -35,10 +38,11 @@ class GraphWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val store = Store(context)
-        ids.forEach(store::deleteWidget)
+        ids.forEach {
+            RefreshWorker.cancel(context, it)
+            store.deleteWidget(it)
+        }
     }
-
-    override fun onDisabled(context: Context) = RefreshWorker.cancel(context)
 
     companion object {
         const val ACTION_REFRESH = "nl.zencode.hagraphs.REFRESH"
