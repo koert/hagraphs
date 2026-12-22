@@ -120,7 +120,7 @@ private fun Widgets(widgets: List<WidgetEntry>) {
                 if (config != null) {
                     val range = rangeLabel(config.hours)
                     val what = if (kind == WidgetKind.METER) "Meter scaled to the last $range" else "Last $range"
-                    Text("$what, refreshed every ${intervalLabel(config.refreshMinutes)}")
+                    Text("$what, refreshed every ${intervalLabel(config.refreshSeconds)}")
                 }
             }
         }

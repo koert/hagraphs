@@ -13,7 +13,7 @@ An Android app that shows the history of your [Home Assistant](https://www.home-
 - Meter widgets: the latest value of one entity, on a scale that fits its values over the period you choose. Squarish widgets show an arc, wide and low ones a bar
 - Entities with different units get separate panels on a shared time axis
 - Live preview while you set up a widget
-- Updates automatically, at an interval you choose per widget (15 minutes to 6 hours), or right away with the refresh button
+- Updates automatically, at an interval you choose per widget (15 minutes to 6 hours; meters also every 10 seconds, 1 minute or 5 minutes), or right away with the refresh button. Intervals under 15 minutes need the **Alarms & reminders** permission and pause while your phone sleeps
 - Keeps showing the last graph when Home Assistant can't be reached
 - Resizable, and follows dark mode
 

@@ -5,11 +5,14 @@ import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +32,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
@@ -70,6 +76,7 @@ import nl.zencode.hagraphs.data.HaException
 import nl.zencode.hagraphs.data.Store
 import nl.zencode.hagraphs.data.WidgetConfig
 import nl.zencode.hagraphs.data.WidgetKind
+import nl.zencode.hagraphs.widget.FastRefreshReceiver
 import nl.zencode.hagraphs.widget.RefreshWorker
 import nl.zencode.hagraphs.widget.WidgetUpdater
 
@@ -100,6 +107,11 @@ class WidgetConfigActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        model.checkExactAlarms()
+    }
+
     companion object {
         fun intent(context: Context, widgetId: Int): Intent =
             Intent(context, WidgetConfigActivity::class.java)
@@ -119,11 +131,18 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
         private set
     var title by mutableStateOf("")
     var hours by mutableStateOf(24)
-    var refreshMinutes by mutableStateOf(WidgetConfig.REFRESH_OPTIONS.first())
+    var refreshSeconds by mutableStateOf(WidgetConfig.REFRESH_OPTIONS.first())
     var selected by mutableStateOf(emptyList<Entity>())
         private set
     var kind by mutableStateOf(WidgetKind.GRAPH)
         private set
+    var exactAlarms by mutableStateOf(FastRefreshReceiver.canScheduleExact(app))
+        private set
+
+    /** The user may have granted or revoked the permission in the system settings. */
+    fun checkExactAlarms() {
+        exactAlarms = FastRefreshReceiver.canScheduleExact(getApplication())
+    }
 
     fun open(widgetId: Int) {
         if (opened) return
@@ -132,7 +151,7 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
         store.config(widgetId)?.let {
             title = it.title
             hours = it.hours
-            refreshMinutes = it.refreshMinutes
+            if (it.refreshSeconds in kind.refreshOptions) refreshSeconds = it.refreshSeconds
             selected = it.entities.take(kind.maxEntities)
         }
         load()
@@ -169,7 +188,7 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
 
     fun save(widgetId: Int) {
         val entities = selected.map { it.copy(state = "") }
-        store.saveConfig(widgetId, WidgetConfig(title.trim(), entities, hours, refreshMinutes))
+        store.saveConfig(widgetId, WidgetConfig(title.trim(), entities, hours, refreshSeconds))
         WidgetUpdater.update(getApplication(), widgetId)
         RefreshWorker.reschedule(getApplication(), widgetId)
         RefreshWorker.refreshNow(getApplication(), widgetId)
@@ -222,8 +241,12 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
                 Preview(model)
                 val rangeTitle = if (single) "Fit the scale to the last" else "Show the last"
                 Choice(rangeTitle, WidgetConfig.RANGES, model.hours, ::rangeLabel) { model.hours = it }
-                Choice("Refresh every", WidgetConfig.REFRESH_OPTIONS, model.refreshMinutes, ::intervalLabel) {
-                    model.refreshMinutes = it
+                Choice("Refresh every", model.kind.refreshOptions, model.refreshSeconds, ::intervalLabel) {
+                    model.refreshSeconds = it
+                }
+                val fast = model.refreshSeconds < WidgetConfig.REFRESH_OPTIONS.first()
+                if (Build.VERSION.SDK_INT >= 31 && fast && !model.exactAlarms) {
+                    ExactAlarmPrompt()
                 }
                 OutlinedTextField(
                     value = model.title,
@@ -261,6 +284,29 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
                     shown.isEmpty() -> Text("No numeric entities found")
                 }
             }
+        }
+    }
+}
+
+/** Only needed from Android 12; before that apps may set exact alarms without asking. */
+@RequiresApi(31)
+@Composable
+private fun ExactAlarmPrompt() {
+    val context = LocalContext.current
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "To refresh on time this often, HAgraphs needs to set alarms. They only fire while your " +
+                    "phone is awake, so they do not drain the battery. Without them, refreshes may come " +
+                    "minutes late.",
+            )
+            TextButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()),
+                    )
+                },
+            ) { Text("Allow alarms") }
         }
     }
 }

@@ -19,6 +19,7 @@ import nl.zencode.hagraphs.data.Store
 import nl.zencode.hagraphs.data.WidgetConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -38,6 +39,13 @@ class DeviceTest {
     }
 
     @Test
+    fun parsesASingleState() {
+        val json = """{"entity_id":"sensor.a","state":"21.5","attributes":{"unit_of_measurement":"°C"}}"""
+        assertEquals(21.5, HaClient.parseState(json.byteInputStream()), 0.0)
+        assertTrue(HaClient.parseState("""{"state":"unavailable"}""".byteInputStream()).isNaN())
+    }
+
+    @Test
     fun keepsOnlyNumericEntities() {
         val json = """[
             {"entity_id":"sensor.t","state":"unavailable","attributes":{"friendly_name":"T","unit_of_measurement":"°C"}},
@@ -54,7 +62,7 @@ class DeviceTest {
         val store = Store(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = -42
         val entity = Entity("sensor.a", "A", "W")
-        val config = WidgetConfig("Title", listOf(entity), 24, 60)
+        val config = WidgetConfig("Title", listOf(entity), 24, 10)
         val graph = GraphData(1, 9, listOf(Series(entity, listOf(Point(1, 1.0), Point(2, Double.NaN), Point(3, 2.5)))))
         store.saveConfig(id, config)
         store.saveGraph(id, graph)

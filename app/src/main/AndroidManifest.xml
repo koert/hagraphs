@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 17+: needed to reach a Home Assistant server on the home network. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- For refreshes more often than every 15 minutes; granted by the user. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:allowBackup="false"
@@ -54,6 +56,14 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/meter_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FastRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
         </receiver>
     </application>
 

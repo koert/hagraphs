@@ -24,4 +24,8 @@ fun AppTheme(content: @Composable () -> Unit) {
 
 fun rangeLabel(hours: Int): String = if (hours <= 24) "$hours h" else "${hours / 24} days"
 
-fun intervalLabel(minutes: Int): String = if (minutes < 60) "$minutes min" else "${minutes / 60} h"
+fun intervalLabel(seconds: Int): String = when {
+    seconds < 60 -> "$seconds s"
+    seconds < 3_600 -> "${seconds / 60} min"
+    else -> "${seconds / 3_600} h"
+}

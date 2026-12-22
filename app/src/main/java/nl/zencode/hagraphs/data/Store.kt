@@ -44,7 +44,8 @@ class Store(context: Context) {
             json.getString("title"),
             List(entities.length()) { entities.getJSONObject(it).toEntity() },
             json.getInt("hours"),
-            json.optInt("refreshMinutes", WidgetConfig.REFRESH_OPTIONS.first()),
+            // Earlier versions stored minutes.
+            json.optInt("refreshSeconds", json.optInt("refreshMinutes", 15) * 60),
         )
     }
 
@@ -52,7 +53,7 @@ class Store(context: Context) {
         val json = JSONObject()
             .put("title", config.title)
             .put("hours", config.hours)
-            .put("refreshMinutes", config.refreshMinutes)
+            .put("refreshSeconds", config.refreshSeconds)
             .put("entities", JSONArray(config.entities.map { it.toJson() }))
         prefs.edit { putString("widget_$widgetId", json.toString()) }
         graphFile(widgetId).delete() // It belongs to the previous settings.
@@ -63,9 +64,15 @@ class Store(context: Context) {
         prefs.edit {
             remove("widget_$widgetId")
             remove("failure_$widgetId")
+            remove("history_$widgetId")
         }
         graphFile(widgetId).delete()
     }
+
+    /** When the stored graph's history was last fetched in full, in epoch milliseconds. */
+    fun historyTime(widgetId: Int): Long = prefs.getLong("history_$widgetId", 0)
+
+    fun setHistoryTime(widgetId: Int, time: Long) = prefs.edit { putLong("history_$widgetId", time) }
 
     /** Why the last refresh failed, or null if it succeeded. */
     fun failure(widgetId: Int): String? = prefs.getString("failure_$widgetId", null)

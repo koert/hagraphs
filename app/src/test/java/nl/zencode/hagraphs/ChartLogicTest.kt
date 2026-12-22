@@ -6,7 +6,11 @@ import nl.zencode.hagraphs.chart.meterScale
 import nl.zencode.hagraphs.chart.timeTicks
 import nl.zencode.hagraphs.chart.valueAxis
 import nl.zencode.hagraphs.data.Downsampler
+import nl.zencode.hagraphs.data.Entity
+import nl.zencode.hagraphs.data.GraphData
 import nl.zencode.hagraphs.data.HaClient
+import nl.zencode.hagraphs.data.Point
+import nl.zencode.hagraphs.data.Series
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -100,6 +104,21 @@ class ChartLogicTest {
         val points = sampler.finish()
         assertEquals(listOf(0L, 20L, 60L), points.map { it.time })
         assertTrue(points[1].value.isNaN())
+    }
+
+    @Test
+    fun advanceMovesThePeriodAndAddsTheLatestValue() {
+        val entity = Entity("sensor.a", "A", "W")
+        val graph = GraphData(0, 100, listOf(Series(entity, listOf(Point(10, 1.0), Point(40, 2.0), Point(90, 3.0)))))
+        val hour = 3_600_000L
+        val moved = graph.advance(listOf(4.0), now = hour + 50, hours = 1)
+        assertEquals(50L, moved.from)
+        assertEquals(hour + 50, moved.to)
+        // The value held at the new start stays, at the start; older points go.
+        assertEquals(
+            listOf(Point(50, 2.0), Point(90, 3.0), Point(hour + 50, 4.0)),
+            moved.series.single().points,
+        )
     }
 
     @Test

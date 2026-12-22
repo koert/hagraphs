@@ -59,7 +59,19 @@ class HaClient(private val connection: Connection) {
         )
     }
 
-    private suspend fun <T> request(path: String, body: String? = null, parse: (InputStream) -> T): T =
+    /** The current value of each entity, NaN where it is unavailable. */
+    suspend fun currentValues(entities: List<Entity>): List<Double> = entities.map {
+        request("/api/states/${encode(it.id)}", notFound = "${it.name} no longer exists in Home Assistant.") { input ->
+            parseState(input)
+        }
+    }
+
+    private suspend fun <T> request(
+        path: String,
+        body: String? = null,
+        notFound: String = "No Home Assistant API found at this address.",
+        parse: (InputStream) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             try {
                 val http = URL(connection.url + path).openConnection() as HttpURLConnection
@@ -80,7 +92,7 @@ class HaClient(private val connection: Connection) {
                         in 300..399 -> throw HaException(
                             "The server redirects to ${http.getHeaderField("Location")}. Use that address instead.",
                         )
-                        404 -> throw HaException("No Home Assistant API found at this address.")
+                        404 -> throw HaException(notFound)
                         else -> {
                             val detail = http.errorStream?.use { it.reader().readText() }.orEmpty().trim().take(200)
                             val message = "Home Assistant answered with error $code on ${path.substringBefore('?')}. $detail"
@@ -206,6 +218,19 @@ class HaClient(private val connection: Connection) {
                 r.endArray()
             }
             return result
+        }
+
+        /** Parses the value from a single state, as /api/states/<entity_id> returns it. */
+        fun parseState(input: InputStream): Double {
+            var state: String? = null
+            JsonReader(input.reader()).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() == "state") state = r.stringOrNull() else r.skipValue()
+                }
+                r.endObject()
+            }
+            return parseValue(state)
         }
 
         private fun parseTime(s: String): Long? =
