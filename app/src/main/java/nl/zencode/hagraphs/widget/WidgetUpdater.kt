@@ -23,6 +23,7 @@ import nl.zencode.hagraphs.chart.current
 import nl.zencode.hagraphs.chart.formatValue
 import nl.zencode.hagraphs.chart.renderWidget
 import nl.zencode.hagraphs.data.GraphData
+import nl.zencode.hagraphs.data.Series
 import nl.zencode.hagraphs.data.Store
 import nl.zencode.hagraphs.data.WidgetConfig
 import nl.zencode.hagraphs.data.WidgetKind
@@ -85,6 +86,11 @@ object WidgetUpdater {
         views.setTextViewText(R.id.message, message.orEmpty())
         views.setViewVisibility(R.id.message, if (message == null) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.graph, if (message == null) View.VISIBLE else View.GONE)
+        if (kind == WidgetKind.GRAPH) {
+            val value = graph?.series?.singleOrNull()?.let { latestValue(context, it) }
+            views.setTextViewText(R.id.value, value.orEmpty())
+            views.setViewVisibility(R.id.value, if (value == null || message != null) View.GONE else View.VISIBLE)
+        }
         if (config != null && graph != null) {
             setGraph(context, id, kind, views, graph)
             views.setContentDescription(R.id.graph, description(context, kind, config, graph))
@@ -110,12 +116,14 @@ object WidgetUpdater {
         when (kind) {
             WidgetKind.GRAPH -> context.getString(R.string.graph_description, config.entities.joinToString { it.name })
             WidgetKind.METER -> {
-                val series = graph.series.firstOrNull()
-                val value = series?.current?.let { formatValue(it, series.entity.unit) }
+                val value = graph.series.firstOrNull()?.let { latestValue(context, it) }
                     ?: context.getString(R.string.unavailable)
                 context.getString(R.string.meter_description, config.displayTitle, value)
             }
         }
+
+    private fun latestValue(context: Context, series: Series): String =
+        series.current?.let { formatValue(it, series.entity.unit) } ?: context.getString(R.string.unavailable)
 
     private fun setGraph(context: Context, id: Int, kind: WidgetKind, views: RemoteViews, graph: GraphData) {
         val metrics = context.resources.displayMetrics

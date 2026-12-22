@@ -28,6 +28,18 @@
             android:textSize="14sp"
             android:textStyle="bold" />
 
+        <!-- The latest value, for a graph of one entity; with more, the chart has a legend. -->
+        <TextView
+            android:id="@+id/value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxLines="1"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/status"
             android:layout_width="wrap_content"

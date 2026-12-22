@@ -46,7 +46,6 @@ class ChartRenderer(private val context: Context, private val palette: ChartPale
     private val axisPaint = textPaint(10f, palette.textSecondary)
     private val namePaint = textPaint(12f, palette.textSecondary)
     private val valuePaint = textPaint(12f, palette.textPrimary).apply { typeface = Typeface.DEFAULT_BOLD }
-    private val heroPaint = textPaint(20f, palette.textPrimary).apply { typeface = Typeface.DEFAULT_BOLD }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -75,7 +74,8 @@ class ChartRenderer(private val context: Context, private val palette: ChartPale
         // The index is the entity's place in the widget settings, so its colour is stable.
         val panels = data.series.withIndex().groupBy { it.value.entity.unit }.values.map(::Panel)
         if (panels.isEmpty()) return
-        val hero = data.series.size == 1
+        // With one entity, the widget's header shows its name and value instead.
+        val legend = data.series.size > 1
         val axisHeight = axisPaint.textSize + dp(8f)
         val gap = dp(8f)
         val panelHeight = (height - axisHeight - gap * (panels.size - 1)) / panels.size
@@ -83,7 +83,7 @@ class ChartRenderer(private val context: Context, private val palette: ChartPale
         panels.forEachIndexed { i, panel ->
             val top = i * (panelHeight + gap)
             panel.bottom = top + panelHeight
-            panel.top = top + drawLegend(canvas, panel, hero, top, width) + dp(6f)
+            panel.top = top + (if (legend) drawLegend(canvas, panel, top, width) else 0f) + dp(6f)
             val values = panel.series.flatMap { s -> s.value.points.map { it.value } }.filterNot { it.isNaN() }
             if (values.isNotEmpty()) {
                 val maxTicks = ((panel.bottom - panel.top) / dp(22f)).toInt().coerceAtMost(6)
@@ -203,11 +203,7 @@ class ChartRenderer(private val context: Context, private val palette: ChartPale
     }
 
     /** Draws names and current values and returns the height used. */
-    private fun drawLegend(canvas: Canvas, panel: Panel, hero: Boolean, top: Float, width: Float): Float {
-        if (hero) { // The widget's title already names the only entity.
-            canvas.drawText(valueLabel(panel.series[0].value), 0f, top + heroPaint.textSize * 0.85f, heroPaint)
-            return heroPaint.textSize
-        }
+    private fun drawLegend(canvas: Canvas, panel: Panel, top: Float, width: Float): Float {
         val dot = dp(14f)
         val space = dp(6f)
         val between = dp(14f)
