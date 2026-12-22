@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -203,7 +204,11 @@ private fun ConfigScreen(model: ConfigModel, onSave: () -> Unit) {
             TopAppBar(
                 title = { Text(if (model.kind == WidgetKind.METER) "Configure meter" else "Configure graph") },
                 actions = {
-                    TextButton(onClick = onSave, enabled = model.selected.isNotEmpty()) { Text("Save") }
+                    Button(
+                        onClick = onSave,
+                        enabled = model.selected.isNotEmpty(),
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) { Text("Save") }
                 },
             )
         },
