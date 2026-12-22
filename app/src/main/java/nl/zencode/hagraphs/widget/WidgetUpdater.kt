@@ -37,6 +37,12 @@ object WidgetUpdater {
             WidgetKind.METER -> MeterWidgetProvider::class.java
         }
 
+    private val WidgetKind.layout: Int
+        get() = when (this) {
+            WidgetKind.GRAPH -> R.layout.widget_graph
+            WidgetKind.METER -> R.layout.widget_meter
+        }
+
     private val WidgetKind.label: Int
         get() = when (this) {
             WidgetKind.GRAPH -> R.string.widget_label
@@ -62,7 +68,7 @@ object WidgetUpdater {
         val config = store.config(id)
         val graph = store.graph(id)
         val failure = store.failure(id)
-        val views = RemoteViews(context.packageName, R.layout.widget_graph)
+        val views = RemoteViews(context.packageName, kind.layout)
 
         views.setOnClickPendingIntent(android.R.id.background, configureIntent(context, id))
         views.setOnClickPendingIntent(R.id.refresh, refreshIntent(context, id))
@@ -87,7 +93,7 @@ object WidgetUpdater {
     }
 
     fun showRefreshing(context: Context, id: Int) {
-        val views = RemoteViews(context.packageName, R.layout.widget_graph)
+        val views = RemoteViews(context.packageName, kind(context, id).layout)
         views.setTextViewText(R.id.status, context.getString(R.string.refreshing))
         AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
     }
@@ -113,7 +119,7 @@ object WidgetUpdater {
 
     private fun setGraph(context: Context, id: Int, kind: WidgetKind, views: RemoteViews, graph: GraphData) {
         val metrics = context.resources.displayMetrics
-        val size = chartSizeDp(context, id)
+        val size = chartSizeDp(context, id, kind)
         // The system refuses widgets whose bitmaps together exceed 1.5 screens.
         val budget = metrics.widthPixels.toFloat() * metrics.heightPixels * 0.6f
         val pixels = size.width * size.height * metrics.density * metrics.density
@@ -137,8 +143,8 @@ object WidgetUpdater {
         }
     }
 
-    /** The space left for the chart; see widget_graph.xml for the header and paddings. */
-    private fun chartSizeDp(context: Context, id: Int): SizeF {
+    /** The space left for the chart; see the layouts for the header, title and paddings. */
+    private fun chartSizeDp(context: Context, id: Int, kind: WidgetKind): SizeF {
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
         val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val width = options.getInt(
@@ -147,7 +153,11 @@ object WidgetUpdater {
         val height = options.getInt(
             if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
         ).takeIf { it > 0 } ?: 110
-        return SizeF((width - 24).coerceAtLeast(60).toFloat(), (height - 48).coerceAtLeast(30).toFloat())
+        val above = when (kind) {
+            WidgetKind.GRAPH -> 40 // Header
+            WidgetKind.METER -> 40 + 22 + 4 // Header, and title with its margin
+        }
+        return SizeF((width - 24).coerceAtLeast(60).toFloat(), (height - above - 8).coerceAtLeast(30).toFloat())
     }
 
     /** A task of its own, so that leaving the settings returns to the home screen. */

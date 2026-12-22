@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="nl.zencode.hagraphs.ui.WidgetConfigActivity"
     android:description="@string/meter_widget_description"
-    android:initialLayout="@layout/widget_graph"
+    android:initialLayout="@layout/widget_meter"
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:minResizeWidth="80dp"
