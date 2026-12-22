@@ -2,6 +2,7 @@ package nl.zencode.hagraphs
 
 import java.time.Instant
 import java.time.ZoneId
+import nl.zencode.hagraphs.chart.meterScale
 import nl.zencode.hagraphs.chart.timeTicks
 import nl.zencode.hagraphs.chart.valueAxis
 import nl.zencode.hagraphs.data.Downsampler
@@ -30,6 +31,44 @@ class ChartLogicTest {
                 assertTrue("$axis", axis.ticks.size in 1..maxOf(n, 3))
                 assertTrue("$axis", axis.ticks.all { it in axis.low..axis.high })
             }
+        }
+    }
+
+    @Test
+    fun meterScaleHasRoundEnds() {
+        val temperature = meterScale(18.3, 21.9)
+        assertEquals(18.0, temperature.low, 1e-9)
+        assertEquals(22.0, temperature.high, 1e-9)
+        assertEquals(0, temperature.decimals)
+        // Close to zero, so the scale starts there.
+        val power = meterScale(50.0, 2_870.0)
+        assertEquals(0.0, power.low, 0.0)
+        assertEquals(3_000.0, power.high, 1e-9)
+        val belowZero = meterScale(-12.5, -3.0)
+        assertEquals(-15.0, belowZero.low, 1e-9)
+        assertEquals(0.0, belowZero.high, 0.0)
+    }
+
+    @Test
+    fun meterScaleShowsPercentagesOutOf100() {
+        val battery = meterScale(72.0, 81.0, percent = true)
+        assertEquals(0.0, battery.low, 0.0)
+        assertEquals(100.0, battery.high, 1e-9)
+        val humidity = meterScale(72.0, 81.0)
+        assertEquals(72.0, humidity.low, 1e-9)
+        assertEquals(82.0, humidity.high, 1e-9)
+    }
+
+    @Test(timeout = 5_000)
+    fun meterScaleAlwaysCoversTheData() {
+        val ranges = listOf(0.0 to 0.0, 5.0 to 5.0, -5.0 to -5.0, 0.3 to 0.3, -3.2 to 0.1, 1e9 to 1e9 + 50, 0.0 to 1e-4) +
+            (1..300).map { 0.37 * it - 40 to 0.37 * it - 40 + 1.13 * (it % 17) }
+        for ((lo, hi) in ranges) {
+            val scale = meterScale(lo, hi)
+            val slack = (scale.high - scale.low) * 1e-9
+            assertTrue("$lo..$hi: $scale", scale.low < scale.high)
+            assertTrue("$lo..$hi: $scale", scale.low <= lo + slack && scale.high >= hi - slack)
+            assertTrue("$lo..$hi: $scale", scale.ticks.size in 2..6)
         }
     }
 

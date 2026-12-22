@@ -37,6 +37,41 @@ fun valueAxis(min: Double, max: Double, maxTicks: Int): ValueAxis {
     }
 }
 
+/**
+ * Round ends for a meter that cover [min] to [max] snugly, at most 5 steps apart. The scale
+ * starts at zero when the data is not far from it, and percentages that fit run from 0 to 100.
+ */
+fun meterScale(min: Double, max: Double, percent: Boolean = false): ValueAxis {
+    var low = min
+    var high = max
+    if (percent && low >= 0 && high <= 100) {
+        low = 0.0
+        high = 100.0
+    }
+    if (high - low <= abs(high) * 1e-9) { // Flat: give it some room.
+        val pad = if (high == 0.0) 1.0 else abs(high) * 0.1
+        low -= pad
+        high += pad
+    }
+    val range = high - low
+    if (low > 0 && low < range) low = 0.0
+    if (high < 0 && -high < range) high = 0.0
+    var exponent = floor(log10(range / 5)).toInt()
+    while (true) {
+        for (m in intArrayOf(1, 2, 5)) {
+            val step = m * 10.0.pow(exponent)
+            // The small slack keeps rounding errors from adding a step.
+            val first = floor(low / step + 1e-9)
+            val last = ceil(high / step - 1e-9)
+            if (last - first <= 5) {
+                val ticks = List((last - first).toInt() + 1) { (first + it) * step }
+                return ValueAxis(ticks.first(), ticks.last(), ticks, maxOf(0, -exponent))
+            }
+        }
+        exponent++
+    }
+}
+
 private const val DAY = 24 * 60
 private val STEPS = intArrayOf(5, 10, 15, 30, 60, 120, 180, 360, 720, DAY, 2 * DAY)
 

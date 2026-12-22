@@ -35,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,7 +61,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.zencode.hagraphs.chart.ChartPalette
-import nl.zencode.hagraphs.chart.ChartRenderer
+import nl.zencode.hagraphs.chart.renderWidget
 import nl.zencode.hagraphs.data.Connection
 import nl.zencode.hagraphs.data.Entity
 import nl.zencode.hagraphs.data.GraphData
@@ -68,6 +69,7 @@ import nl.zencode.hagraphs.data.HaClient
 import nl.zencode.hagraphs.data.HaException
 import nl.zencode.hagraphs.data.Store
 import nl.zencode.hagraphs.data.WidgetConfig
+import nl.zencode.hagraphs.data.WidgetKind
 import nl.zencode.hagraphs.widget.RefreshWorker
 import nl.zencode.hagraphs.widget.WidgetUpdater
 
@@ -120,15 +122,18 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
     var refreshMinutes by mutableStateOf(WidgetConfig.REFRESH_OPTIONS.first())
     var selected by mutableStateOf(emptyList<Entity>())
         private set
+    var kind by mutableStateOf(WidgetKind.GRAPH)
+        private set
 
     fun open(widgetId: Int) {
         if (opened) return
         opened = true
+        kind = WidgetUpdater.kind(getApplication(), widgetId)
         store.config(widgetId)?.let {
             title = it.title
             hours = it.hours
             refreshMinutes = it.refreshMinutes
-            selected = it.entities
+            selected = it.entities.take(kind.maxEntities)
         }
         load()
     }
@@ -155,10 +160,10 @@ class ConfigModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggle(entity: Entity) {
-        selected = if (selected.any { it.id == entity.id }) {
-            selected.filterNot { it.id == entity.id }
-        } else {
-            selected + entity
+        selected = when {
+            selected.any { it.id == entity.id } -> selected.filterNot { it.id == entity.id }
+            kind.maxEntities == 1 -> listOf(entity)
+            else -> selected + entity
         }
     }
 
@@ -177,7 +182,7 @@ private fun ConfigScreen(model: ConfigModel, onSave: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Configure graph") },
+                title = { Text(if (model.kind == WidgetKind.METER) "Configure meter" else "Configure graph") },
                 actions = {
                     TextButton(onClick = onSave, enabled = model.selected.isNotEmpty()) { Text("Save") }
                 },
@@ -203,6 +208,7 @@ private fun ConfigScreen(model: ConfigModel, onSave: () -> Unit) {
 private fun Settings(model: ConfigModel, modifier: Modifier) {
     var search by rememberSaveable { mutableStateOf("") }
     val entities = model.entities
+    val single = model.kind.maxEntities == 1
     // Selected ones stay on top, also when they no longer exist in Home Assistant.
     val shown = remember(entities, model.selected, search) {
         val ids = model.selected.map { it.id }.toSet()
@@ -214,7 +220,8 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Preview(model)
-                Choice("Show the last", WidgetConfig.RANGES, model.hours, ::rangeLabel) { model.hours = it }
+                val rangeTitle = if (single) "Fit the scale to the last" else "Show the last"
+                Choice(rangeTitle, WidgetConfig.RANGES, model.hours, ::rangeLabel) { model.hours = it }
                 Choice("Refresh every", WidgetConfig.REFRESH_OPTIONS, model.refreshMinutes, ::intervalLabel) {
                     model.refreshMinutes = it
                 }
@@ -229,7 +236,7 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
                     value = search,
                     onValueChange = { search = it },
                     label = { Text("Search entities") },
-                    supportingText = { Text("Choose up to ${WidgetConfig.MAX_ENTITIES}") },
+                    supportingText = { Text(if (single) "Choose one" else "Choose up to ${model.kind.maxEntities}") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -238,8 +245,8 @@ private fun Settings(model: ConfigModel, modifier: Modifier) {
         items(shown, key = { it.id }) { entity ->
             val checked = model.selected.any { it.id == entity.id }
             EntityRow(
-                entity, checked,
-                enabled = checked || model.selected.size < WidgetConfig.MAX_ENTITIES,
+                entity, checked, single,
+                enabled = checked || single || model.selected.size < model.kind.maxEntities,
             ) { model.toggle(entity) }
         }
         item {
@@ -278,16 +285,22 @@ private fun Choice(title: String, options: List<Int>, selected: Int, label: (Int
 }
 
 @Composable
-private fun EntityRow(entity: Entity, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+private fun EntityRow(entity: Entity, checked: Boolean, single: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .toggleable(checked, enabled = enabled, role = Role.Checkbox) { onToggle() }
+            .toggleable(checked, enabled = enabled, role = if (single) Role.RadioButton else Role.Checkbox) {
+                onToggle()
+            }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        if (single) {
+            RadioButton(checked, onClick = null, enabled = enabled)
+        } else {
+            Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        }
         Column(Modifier.weight(1f)) {
             Text(entity.name)
             Text(
@@ -300,7 +313,7 @@ private fun EntityRow(entity: Entity, checked: Boolean, enabled: Boolean, onTogg
     }
 }
 
-/** The graph as the widget will draw it, with live data. */
+/** The graph or meter as the widget will draw it, with live data. */
 @Composable
 private fun Preview(model: ConfigModel) {
     val palette = if (isSystemInDarkTheme()) ChartPalette.DARK else ChartPalette.LIGHT
@@ -309,6 +322,7 @@ private fun Preview(model: ConfigModel) {
     val connection = model.connection
     val selected = model.selected
     val hours = model.hours
+    val kind = model.kind
 
     LaunchedEffect(connection, selected.map { it.id }, hours) {
         error = null
@@ -328,7 +342,7 @@ private fun Preview(model: ConfigModel) {
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(if (kind == WidgetKind.METER) 160.dp else 200.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Color(palette.surface))
             .padding(12.dp),
@@ -340,10 +354,10 @@ private fun Preview(model: ConfigModel) {
         val height = constraints.maxHeight
         val data = graph
         if (data != null) {
-            val image = remember(data, palette, width, height) {
-                ChartRenderer(context, palette, density).render(data, width, height).asImageBitmap()
+            val image = remember(data, kind, palette, width, height) {
+                renderWidget(context, kind, palette, density, data, width, height).asImageBitmap()
             }
-            Image(image, contentDescription = "Preview of the graph")
+            Image(image, contentDescription = "Preview of the widget")
         } else {
             val text = error ?: if (selected.isEmpty()) "Choose an entity below" else "Loading…"
             Text(text, color = Color(palette.textSecondary))

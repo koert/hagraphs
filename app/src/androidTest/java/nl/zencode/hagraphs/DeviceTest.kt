@@ -7,6 +7,8 @@ import java.net.ServerSocket
 import java.time.Instant
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
+import nl.zencode.hagraphs.chart.ChartPalette
+import nl.zencode.hagraphs.chart.MeterRenderer
 import nl.zencode.hagraphs.data.Connection
 import nl.zencode.hagraphs.data.Entity
 import nl.zencode.hagraphs.data.GraphData
@@ -61,6 +63,23 @@ class DeviceTest {
         store.deleteWidget(id)
         assertNull(store.config(id))
         assertNull(store.graph(id))
+    }
+
+    @Test
+    fun meterDrawsAtEverySize() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val entity = Entity("sensor.p", "Power", "W")
+        val graphs = listOf(
+            GraphData(0, 10, listOf(Series(entity, listOf(Point(0, 120.0), Point(5, 2_400.0), Point(10, 860.0))))),
+            GraphData(0, 10, listOf(Series(entity, listOf(Point(0, 120.0), Point(10, Double.NaN))))),
+            GraphData(0, 10, listOf(Series(entity, emptyList()))),
+        )
+        val sizes = listOf(20 to 20, 200 to 150, 150 to 300, 600 to 80, 900 to 60, 1 to 1)
+        for (graph in graphs) for ((width, height) in sizes) for (palette in ChartPalette.entries) {
+            val bitmap = MeterRenderer(context, palette, 2.6f).render(graph, width, height)
+            assertEquals(width, bitmap.width)
+            assertEquals(height, bitmap.height)
+        }
     }
 
     @Test

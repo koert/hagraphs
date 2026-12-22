@@ -9,13 +9,11 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.format.DateFormat
-import java.text.NumberFormat
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 import nl.zencode.hagraphs.R
 import nl.zencode.hagraphs.data.GraphData
 import nl.zencode.hagraphs.data.Point
@@ -242,23 +240,10 @@ class ChartRenderer(private val context: Context, private val palette: ChartPale
         return rows * rowHeight
     }
 
-    private val Series.current: Double?
-        get() = points.lastOrNull()?.value?.takeUnless { it.isNaN() }
+    private fun valueLabel(series: Series): String =
+        series.current?.let { formatValue(it, series.entity.unit) } ?: context.getString(R.string.unavailable)
 
-    private fun valueLabel(series: Series): String {
-        val value = series.current ?: return context.getString(R.string.unavailable)
-        val number = NumberFormat.getNumberInstance().apply {
-            maximumFractionDigits = if (abs(value) >= 100) 1 else 2
-        }.format(value)
-        val unit = series.entity.unit
-        return if (unit.isEmpty() || unit == "%") number + unit else "$number $unit"
-    }
-
-    private fun axisLabel(value: Double, axis: ValueAxis): String =
-        NumberFormat.getNumberInstance().apply {
-            minimumFractionDigits = axis.decimals
-            maximumFractionDigits = axis.decimals
-        }.format(if (value == 0.0) 0.0 else value) // Avoids "-0".
+    private fun axisLabel(value: Double, axis: ValueAxis): String = formatTick(value, axis.decimals)
 
     private fun dp(value: Float) = value * density
 

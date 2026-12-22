@@ -22,6 +22,17 @@ data class WidgetConfig(
     }
 }
 
+/**
+ * What a widget shows. Every kind is fetched and stored the same way, as [GraphData] over
+ * [WidgetConfig.hours]; only the drawing differs. A widget's kind follows from its provider.
+ */
+enum class WidgetKind(val maxEntities: Int) {
+    GRAPH(WidgetConfig.MAX_ENTITIES),
+
+    /** The latest value of one entity, on a scale that fits its values over the period. */
+    METER(1),
+}
+
 /** A value at a moment. [value] is NaN where the entity became unavailable. */
 data class Point(val time: Long, val value: Double)
 

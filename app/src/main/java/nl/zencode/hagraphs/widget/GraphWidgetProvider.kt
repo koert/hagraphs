@@ -7,7 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import nl.zencode.hagraphs.data.Store
 
-class GraphWidgetProvider : AppWidgetProvider() {
+open class GraphWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_REFRESH) {
@@ -45,6 +45,7 @@ class GraphWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /** Sent to this class for widgets of every kind. */
         const val ACTION_REFRESH = "nl.zencode.hagraphs.REFRESH"
     }
 }

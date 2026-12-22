@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -34,14 +35,15 @@ import androidx.compose.ui.unit.dp
 import nl.zencode.hagraphs.data.Connection
 import nl.zencode.hagraphs.data.Store
 import nl.zencode.hagraphs.data.WidgetConfig
-import nl.zencode.hagraphs.widget.GraphWidgetProvider
+import nl.zencode.hagraphs.data.WidgetKind
 import nl.zencode.hagraphs.widget.RefreshWorker
 import nl.zencode.hagraphs.widget.WidgetUpdater
+import nl.zencode.hagraphs.widget.WidgetUpdater.provider
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { Store(this) }
     private var url by mutableStateOf<String?>(null)
-    private var widgets by mutableStateOf(emptyList<Pair<Int, WidgetConfig?>>())
+    private var widgets by mutableStateOf(emptyList<WidgetEntry>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +58,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Both can also be changed from a widget's settings.
         url = store.connection?.url
-        widgets = WidgetUpdater.widgetIds(this).map { it to store.config(it) }
+        widgets = WidgetUpdater.widgetIds(this).map { WidgetEntry(it, WidgetUpdater.kind(this, it), store.config(it)) }
     }
 
     private fun connect(connection: Connection) {
@@ -75,7 +77,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainScreen(
     url: String?,
-    widgets: List<Pair<Int, WidgetConfig?>>,
+    widgets: List<WidgetEntry>,
     onConnected: (Connection) -> Unit,
     onDisconnect: () -> Unit,
 ) {
@@ -101,13 +103,13 @@ private fun MainScreen(
 }
 
 @Composable
-private fun Widgets(widgets: List<Pair<Int, WidgetConfig?>>) {
+private fun Widgets(widgets: List<WidgetEntry>) {
     val context = LocalContext.current
     Text("Widgets", style = MaterialTheme.typography.titleLarge)
     if (widgets.isEmpty()) {
         Text("No widgets yet. Add one here, or long-press your home screen and choose Widgets.")
     }
-    for ((id, config) in widgets) {
+    for ((id, kind, config) in widgets) {
         Card(
             Modifier
                 .fillMaxWidth()
@@ -116,17 +118,23 @@ private fun Widgets(widgets: List<Pair<Int, WidgetConfig?>>) {
             Column(Modifier.padding(16.dp)) {
                 Text(config?.displayTitle ?: "Not set up yet", style = MaterialTheme.typography.titleMedium)
                 if (config != null) {
-                    Text("Last ${rangeLabel(config.hours)}, refreshed every ${intervalLabel(config.refreshMinutes)}")
+                    val range = rangeLabel(config.hours)
+                    val what = if (kind == WidgetKind.METER) "Meter scaled to the last $range" else "Last $range"
+                    Text("$what, refreshed every ${intervalLabel(config.refreshMinutes)}")
                 }
             }
         }
     }
     if (AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported) {
-        Button(onClick = { pinWidget(context) }) { Text("Add widget") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { pinWidget(context, WidgetKind.GRAPH) }) { Text("Add graph") }
+            Button(onClick = { pinWidget(context, WidgetKind.METER) }) { Text("Add meter") }
+        }
     }
 }
 
-private fun pinWidget(context: Context) {
-    AppWidgetManager.getInstance(context)
-        .requestPinAppWidget(ComponentName(context, GraphWidgetProvider::class.java), null, null)
+private data class WidgetEntry(val id: Int, val kind: WidgetKind, val config: WidgetConfig?)
+
+private fun pinWidget(context: Context, kind: WidgetKind) {
+    AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, kind.provider), null, null)
 }

@@ -19,19 +19,46 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import nl.zencode.hagraphs.R
 import nl.zencode.hagraphs.chart.ChartPalette
-import nl.zencode.hagraphs.chart.ChartRenderer
+import nl.zencode.hagraphs.chart.current
+import nl.zencode.hagraphs.chart.formatValue
+import nl.zencode.hagraphs.chart.renderWidget
 import nl.zencode.hagraphs.data.GraphData
 import nl.zencode.hagraphs.data.Store
+import nl.zencode.hagraphs.data.WidgetConfig
+import nl.zencode.hagraphs.data.WidgetKind
 import nl.zencode.hagraphs.ui.WidgetConfigActivity
 
 /** Draws widgets from what is stored on the device. */
 object WidgetUpdater {
 
-    fun widgetIds(context: Context): IntArray = AppWidgetManager.getInstance(context)
-        .getAppWidgetIds(ComponentName(context, GraphWidgetProvider::class.java))
+    val WidgetKind.provider: Class<out GraphWidgetProvider>
+        get() = when (this) {
+            WidgetKind.GRAPH -> GraphWidgetProvider::class.java
+            WidgetKind.METER -> MeterWidgetProvider::class.java
+        }
+
+    private val WidgetKind.label: Int
+        get() = when (this) {
+            WidgetKind.GRAPH -> R.string.widget_label
+            WidgetKind.METER -> R.string.meter_label
+        }
+
+    /** The widgets of every kind. */
+    fun widgetIds(context: Context): IntArray {
+        val manager = AppWidgetManager.getInstance(context)
+        return WidgetKind.entries
+            .flatMap { manager.getAppWidgetIds(ComponentName(context, it.provider)).asList() }
+            .toIntArray()
+    }
+
+    fun kind(context: Context, id: Int): WidgetKind {
+        val provider = AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className
+        return WidgetKind.entries.find { it.provider.name == provider } ?: WidgetKind.GRAPH
+    }
 
     fun update(context: Context, id: Int) {
         val store = Store(context)
+        val kind = kind(context, id)
         val config = store.config(id)
         val graph = store.graph(id)
         val failure = store.failure(id)
@@ -40,7 +67,7 @@ object WidgetUpdater {
         views.setOnClickPendingIntent(android.R.id.background, configureIntent(context, id))
         views.setOnClickPendingIntent(R.id.refresh, refreshIntent(context, id))
         views.setViewVisibility(R.id.refresh, if (config == null) View.GONE else View.VISIBLE)
-        views.setTextViewText(R.id.title, config?.displayTitle ?: context.getString(R.string.widget_label))
+        views.setTextViewText(R.id.title, config?.displayTitle ?: context.getString(kind.label))
         views.setTextViewText(R.id.status, graph?.let { status(context, it, failure != null) }.orEmpty())
 
         val message = when {
@@ -53,11 +80,8 @@ object WidgetUpdater {
         views.setViewVisibility(R.id.message, if (message == null) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.graph, if (message == null) View.VISIBLE else View.GONE)
         if (config != null && graph != null) {
-            setGraph(context, id, views, graph)
-            views.setContentDescription(
-                R.id.graph,
-                context.getString(R.string.graph_description, config.entities.joinToString { it.name }),
-            )
+            setGraph(context, id, kind, views, graph)
+            views.setContentDescription(R.id.graph, description(context, kind, config, graph))
         }
         AppWidgetManager.getInstance(context).updateAppWidget(id, views)
     }
@@ -76,7 +100,18 @@ object WidgetUpdater {
         return context.getString(R.string.stale, since)
     }
 
-    private fun setGraph(context: Context, id: Int, views: RemoteViews, graph: GraphData) {
+    private fun description(context: Context, kind: WidgetKind, config: WidgetConfig, graph: GraphData): String =
+        when (kind) {
+            WidgetKind.GRAPH -> context.getString(R.string.graph_description, config.entities.joinToString { it.name })
+            WidgetKind.METER -> {
+                val series = graph.series.firstOrNull()
+                val value = series?.current?.let { formatValue(it, series.entity.unit) }
+                    ?: context.getString(R.string.unavailable)
+                context.getString(R.string.meter_description, config.displayTitle, value)
+            }
+        }
+
+    private fun setGraph(context: Context, id: Int, kind: WidgetKind, views: RemoteViews, graph: GraphData) {
         val metrics = context.resources.displayMetrics
         val size = chartSizeDp(context, id)
         // The system refuses widgets whose bitmaps together exceed 1.5 screens.
@@ -84,8 +119,9 @@ object WidgetUpdater {
         val pixels = size.width * size.height * metrics.density * metrics.density
         val density = metrics.density * min(1f, sqrt(budget / pixels))
 
-        fun render(palette: ChartPalette): Bitmap = ChartRenderer(context, palette, density)
-            .render(graph, (size.width * density).toInt(), (size.height * density).toInt())
+        fun render(palette: ChartPalette): Bitmap = renderWidget(
+            context, kind, palette, density, graph, (size.width * density).toInt(), (size.height * density).toInt(),
+        )
 
         if (Build.VERSION.SDK_INT >= 31) {
             // The launcher switches between these when dark mode is toggled.
