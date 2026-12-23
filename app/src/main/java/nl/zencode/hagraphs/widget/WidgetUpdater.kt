@@ -32,17 +32,17 @@ import nl.zencode.hagraphs.ui.WidgetConfigActivity
 /** Draws widgets from what is stored on the device. */
 object WidgetUpdater {
 
-    val WidgetKind.provider: Class<out GraphWidgetProvider>
+    /** The entries in the launcher's widget list; those of one kind differ only in their initial size. */
+    private val WidgetKind.providers: List<Class<out GraphWidgetProvider>>
         get() = when (this) {
-            WidgetKind.GRAPH -> GraphWidgetProvider::class.java
-            WidgetKind.METER -> MeterWidgetProvider::class.java
+            WidgetKind.GRAPH -> listOf(GraphWidgetProvider::class.java, SmallGraphWidgetProvider::class.java)
+            WidgetKind.METER -> listOf(MeterWidgetProvider::class.java)
         }
 
-    private val WidgetKind.layout: Int
-        get() = when (this) {
-            WidgetKind.GRAPH -> R.layout.widget_graph
-            WidgetKind.METER -> R.layout.widget_meter
-        }
+    private fun layout(kind: WidgetKind, compact: Boolean): Int = when (kind) {
+        WidgetKind.GRAPH -> if (compact) R.layout.widget_graph_compact else R.layout.widget_graph
+        WidgetKind.METER -> R.layout.widget_meter
+    }
 
     private val WidgetKind.label: Int
         get() = when (this) {
@@ -54,13 +54,14 @@ object WidgetUpdater {
     fun widgetIds(context: Context): IntArray {
         val manager = AppWidgetManager.getInstance(context)
         return WidgetKind.entries
-            .flatMap { manager.getAppWidgetIds(ComponentName(context, it.provider)).asList() }
+            .flatMap { it.providers }
+            .flatMap { manager.getAppWidgetIds(ComponentName(context, it)).asList() }
             .toIntArray()
     }
 
     fun kind(context: Context, id: Int): WidgetKind {
         val provider = AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className
-        return WidgetKind.entries.find { it.provider.name == provider } ?: WidgetKind.GRAPH
+        return WidgetKind.entries.find { kind -> kind.providers.any { it.name == provider } } ?: WidgetKind.GRAPH
     }
 
     fun update(context: Context, id: Int) {
@@ -69,13 +70,21 @@ object WidgetUpdater {
         val config = store.config(id)
         val graph = store.graph(id)
         val failure = store.failure(id)
-        val views = RemoteViews(context.packageName, kind.layout)
+        val compact = isCompact(context, id, kind)
+        val views = RemoteViews(context.packageName, layout(kind, compact))
 
         views.setOnClickPendingIntent(android.R.id.background, configureIntent(context, id))
-        views.setOnClickPendingIntent(R.id.refresh, refreshIntent(context, id))
-        views.setViewVisibility(R.id.refresh, if (config == null) View.GONE else View.VISIBLE)
-        views.setTextViewText(R.id.title, config?.displayTitle ?: context.getString(kind.label))
-        views.setTextViewText(R.id.status, graph?.let { status(context, it, failure != null) }.orEmpty())
+        val title = config?.displayTitle ?: context.getString(kind.label)
+        val status = graph?.let { status(context, it, failure != null) }
+        // A narrow graph has no room for the time too, but that it is old matters more than its title.
+        val narrow = compact || isNarrow(context, id, kind)
+        views.setTextViewText(R.id.title, if (narrow && failure != null && status != null) status else title)
+        if (!compact) {
+            views.setOnClickPendingIntent(R.id.refresh, refreshIntent(context, id))
+            views.setViewVisibility(R.id.refresh, if (config == null) View.GONE else View.VISIBLE)
+            views.setTextViewText(R.id.status, status.orEmpty())
+            views.setViewVisibility(R.id.status, if (narrow) View.GONE else View.VISIBLE)
+        }
 
         val message = when {
             config == null -> context.getString(R.string.tap_to_set_up)
@@ -92,15 +101,19 @@ object WidgetUpdater {
             views.setViewVisibility(R.id.value, if (value == null || message != null) View.GONE else View.VISIBLE)
         }
         if (config != null && graph != null) {
-            setGraph(context, id, kind, views, graph)
+            setGraph(context, id, kind, compact, views, graph)
             views.setContentDescription(R.id.graph, description(context, kind, config, graph))
         }
         AppWidgetManager.getInstance(context).updateAppWidget(id, views)
     }
 
     fun showRefreshing(context: Context, id: Int) {
-        val views = RemoteViews(context.packageName, kind(context, id).layout)
+        val kind = kind(context, id)
+        val compact = isCompact(context, id, kind)
+        if (compact) return // It has no refresh button or status.
+        val views = RemoteViews(context.packageName, layout(kind, compact))
         views.setTextViewText(R.id.status, context.getString(R.string.refreshing))
+        views.setViewVisibility(R.id.status, View.VISIBLE)
         AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
     }
 
@@ -125,9 +138,9 @@ object WidgetUpdater {
     private fun latestValue(context: Context, series: Series): String =
         series.current?.let { formatValue(it, series.entity.unit) } ?: context.getString(R.string.unavailable)
 
-    private fun setGraph(context: Context, id: Int, kind: WidgetKind, views: RemoteViews, graph: GraphData) {
+    private fun setGraph(context: Context, id: Int, kind: WidgetKind, compact: Boolean, views: RemoteViews, graph: GraphData) {
         val metrics = context.resources.displayMetrics
-        val size = chartSizeDp(context, id, kind)
+        val size = chartSizeDp(context, id, kind, compact)
         // The system refuses widgets whose bitmaps together exceed 1.5 screens.
         val budget = metrics.widthPixels.toFloat() * metrics.heightPixels * 0.6f
         val pixels = size.width * size.height * metrics.density * metrics.density
@@ -135,6 +148,7 @@ object WidgetUpdater {
 
         fun render(palette: ChartPalette): Bitmap = renderWidget(
             context, kind, palette, density, graph, (size.width * density).toInt(), (size.height * density).toInt(),
+            compact,
         )
 
         if (Build.VERSION.SDK_INT >= 31) {
@@ -151,21 +165,48 @@ object WidgetUpdater {
         }
     }
 
-    /** The space left for the chart; see the layouts for the header, title and paddings. */
-    private fun chartSizeDp(context: Context, id: Int, kind: WidgetKind): SizeF {
-        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
-        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    /**
+     * Whether a graph is too small for its header and axes. This goes by the size in portrait
+     * whatever the orientation is now: a refresh while the phone is held sideways must not change
+     * the layout of a widget that is next seen on an upright home screen.
+     */
+    private fun isCompact(context: Context, id: Int, kind: WidgetKind): Boolean {
+        if (kind != WidgetKind.GRAPH) return false
+        val size = widgetSizeDp(context, id, landscape = false)
+        return isCompactSize(size.width.toInt(), size.height.toInt())
+    }
+
+    /** One row is 60 to 120 dp high, depending on the launcher; a narrow header needs more room. */
+    internal fun isCompactSize(width: Int, height: Int): Boolean = height < if (width < NARROW) 130 else 100
+
+    private fun isNarrow(context: Context, id: Int, kind: WidgetKind): Boolean =
+        kind == WidgetKind.GRAPH && widgetSizeDp(context, id, landscape = false).width < NARROW
+
+    /** The widget's size, or its initial one if the launcher does not tell. */
+    private fun widgetSizeDp(context: Context, id: Int, landscape: Boolean): SizeF {
+        val manager = AppWidgetManager.getInstance(context)
+        val options = manager.getAppWidgetOptions(id)
+        val info = manager.getAppWidgetInfo(id)
+        val density = context.resources.displayMetrics.density
         val width = options.getInt(
             if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
-        ).takeIf { it > 0 } ?: 250
+        ).takeIf { it > 0 }?.toFloat() ?: info?.let { it.minWidth / density } ?: 250f
         val height = options.getInt(
             if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
-        ).takeIf { it > 0 } ?: 110
-        val above = when (kind) {
-            WidgetKind.GRAPH -> 40 // Header
-            WidgetKind.METER -> 40 + 22 + 4 // Header, and title with its margin
+        ).takeIf { it > 0 }?.toFloat() ?: info?.let { it.minHeight / density } ?: 110f
+        return SizeF(width, height)
+    }
+
+    /** The space left for the chart; see the layouts for the header, title and paddings. */
+    private fun chartSizeDp(context: Context, id: Int, kind: WidgetKind, compact: Boolean): SizeF {
+        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val size = widgetSizeDp(context, id, landscape)
+        val around = when {
+            compact -> 6 + 20 + 6 // Header, and padding above and below
+            kind == WidgetKind.METER -> 40 + 22 + 4 + 8 // Header, title with its margin, and padding
+            else -> 40 + 8 // Header and padding
         }
-        return SizeF((width - 24).coerceAtLeast(60).toFloat(), (height - above - 8).coerceAtLeast(30).toFloat())
+        return SizeF((size.width - 24).coerceAtLeast(60f), (size.height - around).coerceAtLeast(if (compact) 16f else 30f))
     }
 
     /** A task of its own, so that leaving the settings returns to the home screen. */
@@ -184,6 +225,9 @@ object WidgetUpdater {
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
         FLAGS,
     )
+
+    /** Below this width in dp, a graph's header has no room for the time of the last refresh. */
+    private const val NARROW = 220
 
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 }

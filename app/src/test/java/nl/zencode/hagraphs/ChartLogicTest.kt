@@ -11,12 +11,22 @@ import nl.zencode.hagraphs.data.GraphData
 import nl.zencode.hagraphs.data.HaClient
 import nl.zencode.hagraphs.data.Point
 import nl.zencode.hagraphs.data.Series
+import nl.zencode.hagraphs.widget.WidgetUpdater
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChartLogicTest {
+    @Test
+    fun graphsOneRowHighAreCompact() {
+        assertTrue(WidgetUpdater.isCompactSize(150, 60))
+        assertTrue(WidgetUpdater.isCompactSize(180, 118))
+        assertFalse(WidgetUpdater.isCompactSize(180, 150))
+        assertFalse(WidgetUpdater.isCompactSize(250, 110))
+    }
+
     @Test
     fun valueAxisFitsTheDataWithRoundTicks() {
         val axis = valueAxis(18.3, 21.9, 5)

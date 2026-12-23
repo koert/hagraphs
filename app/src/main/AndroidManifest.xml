@@ -47,6 +47,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.SmallGraphWidgetProvider"
+            android:exported="false"
+            android:label="@string/small_graph_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/small_graph_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.MeterWidgetProvider"
             android:exported="false"
             android:label="@string/meter_label">

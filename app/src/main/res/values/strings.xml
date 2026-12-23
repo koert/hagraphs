@@ -2,6 +2,8 @@
     <string name="app_name">HAgraphs</string>
     <string name="widget_label">Home Assistant graph</string>
     <string name="widget_description">Shows the history of your Home Assistant sensors</string>
+    <string name="small_graph_label">Home Assistant small graph</string>
+    <string name="small_graph_widget_description">A graph one row high. Make it larger to see the axes</string>
     <string name="configure_widget">Configure widget</string>
     <string name="refresh">Refresh</string>
     <string name="loading">Loading…</string>

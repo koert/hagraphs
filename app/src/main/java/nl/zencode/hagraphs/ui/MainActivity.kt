@@ -10,7 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -36,9 +36,11 @@ import nl.zencode.hagraphs.data.Connection
 import nl.zencode.hagraphs.data.Store
 import nl.zencode.hagraphs.data.WidgetConfig
 import nl.zencode.hagraphs.data.WidgetKind
+import nl.zencode.hagraphs.widget.GraphWidgetProvider
+import nl.zencode.hagraphs.widget.MeterWidgetProvider
 import nl.zencode.hagraphs.widget.RefreshWorker
+import nl.zencode.hagraphs.widget.SmallGraphWidgetProvider
 import nl.zencode.hagraphs.widget.WidgetUpdater
-import nl.zencode.hagraphs.widget.WidgetUpdater.provider
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { Store(this) }
@@ -126,15 +128,16 @@ private fun Widgets(widgets: List<WidgetEntry>) {
         }
     }
     if (AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { pinWidget(context, WidgetKind.GRAPH) }) { Text("Add graph") }
-            Button(onClick = { pinWidget(context, WidgetKind.METER) }) { Text("Add meter") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { pinWidget(context, GraphWidgetProvider::class.java) }) { Text("Add graph") }
+            Button(onClick = { pinWidget(context, SmallGraphWidgetProvider::class.java) }) { Text("Add small graph") }
+            Button(onClick = { pinWidget(context, MeterWidgetProvider::class.java) }) { Text("Add meter") }
         }
     }
 }
 
 private data class WidgetEntry(val id: Int, val kind: WidgetKind, val config: WidgetConfig?)
 
-private fun pinWidget(context: Context, kind: WidgetKind) {
-    AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, kind.provider), null, null)
+private fun pinWidget(context: Context, provider: Class<out GraphWidgetProvider>) {
+    AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, provider), null, null)
 }

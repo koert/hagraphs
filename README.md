@@ -10,6 +10,7 @@ An Android app that shows the history of your [Home Assistant](https://www.home-
 ## Features
 
 - Graph widgets: up to 4 numeric entities, over the last 1, 6 or 24 hours, or 3 or 7 days
+- Small graph widgets: just the lines and the latest value, in a widget of 2×1. Make one larger to get the full graph, or a graph lower to get a small one
 - Meter widgets: the latest value of one entity, on a scale that fits its values over the period you choose. Squarish widgets show an arc, wide and low ones a bar
 - Entities with different units get separate panels on a shared time axis
 - Live preview while you set up a widget
@@ -24,7 +25,7 @@ You need Android 10 or later. There is no ready-made download yet, so [build the
 1. In Home Assistant, open your profile, go to **Security** and create a **long-lived access token**.
 2. Open HAgraphs and enter the address of your server, such as `http://homeassistant.local:8123`, and the token.
 3. On Android 17 and later, allow access to nearby devices. The app needs this to reach a server on your home network.
-4. Tap **Add graph** or **Add meter**, then tap the new widget to choose what it shows.
+4. Tap **Add graph**, **Add small graph** or **Add meter**, then tap the new widget to choose what it shows.
 
 To change a widget later, tap it.
 

@@ -8,6 +8,7 @@ import java.time.Instant
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import nl.zencode.hagraphs.chart.ChartPalette
+import nl.zencode.hagraphs.chart.ChartRenderer
 import nl.zencode.hagraphs.chart.MeterRenderer
 import nl.zencode.hagraphs.data.Connection
 import nl.zencode.hagraphs.data.Entity
@@ -85,6 +86,21 @@ class DeviceTest {
         val sizes = listOf(20 to 20, 200 to 150, 150 to 300, 600 to 80, 900 to 60, 1 to 1)
         for (graph in graphs) for ((width, height) in sizes) for (palette in ChartPalette.entries) {
             val bitmap = MeterRenderer(context, palette, 2.6f).render(graph, width, height)
+            assertEquals(width, bitmap.width)
+            assertEquals(height, bitmap.height)
+        }
+    }
+
+    @Test
+    fun compactGraphDrawsAtEverySize() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val power = Series(Entity("sensor.p", "Power", "W"), listOf(Point(0, 120.0), Point(5, 2_400.0), Point(10, 860.0)))
+        val gone = Series(Entity("sensor.t", "Outside", "°C"), listOf(Point(0, 12.0), Point(10, Double.NaN)))
+        val empty = Series(Entity("sensor.h", "Humidity", "%"), emptyList())
+        val graphs = listOf(listOf(power), listOf(power, gone, empty), listOf(empty), emptyList())
+        for (series in graphs) for ((width, height) in listOf(320 to 90, 900 to 60, 20 to 20, 1 to 1)) {
+            val bitmap = ChartRenderer(context, ChartPalette.LIGHT, 2.6f)
+                .render(GraphData(0, 10, series), width, height, compact = true)
             assertEquals(width, bitmap.width)
             assertEquals(height, bitmap.height)
         }

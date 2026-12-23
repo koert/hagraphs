@@ -26,10 +26,14 @@ fun formatTick(value: Double, decimals: Int): String =
         maximumFractionDigits = decimals
     }.format(if (value == 0.0) 0.0 else value) // Avoids "-0".
 
-/** Draws [data] the way a widget of [kind] shows it, on a transparent background. */
+/**
+ * Draws [data] the way a widget of [kind] shows it, on a transparent background. A [compact]
+ * graph has only the lines; it makes no difference to a meter.
+ */
 fun renderWidget(
     context: Context, kind: WidgetKind, palette: ChartPalette, density: Float, data: GraphData, width: Int, height: Int,
+    compact: Boolean = false,
 ): Bitmap = when (kind) {
-    WidgetKind.GRAPH -> ChartRenderer(context, palette, density).render(data, width, height)
+    WidgetKind.GRAPH -> ChartRenderer(context, palette, density).render(data, width, height, compact)
     WidgetKind.METER -> MeterRenderer(context, palette, density).render(data, width, height)
 }
